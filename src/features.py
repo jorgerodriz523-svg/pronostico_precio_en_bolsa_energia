@@ -117,3 +117,17 @@ def pronosticar(modelo, historia: pd.DataFrame, features: list) -> pd.DataFrame:
     out['precio_dia_anterior_cop_kwh'] = np.exp(X['log_precio_lag1'])
     out.index.name = 'fecha'
     return out
+
+
+def clasificar(artefacto: dict, precio_pronosticado) -> tuple:
+    """Nivel del precio (0 = Bajo, 1 = Medio, 2 = Alto) y probabilidades a partir del precio pronosticado.
+
+    El modelo de clasificación seleccionado convierte el pronóstico del ensamble de regresión en clase con los
+    umbrales del entrenamiento; las probabilidades suponen un error normal en log(precio) con desviación `sigma`.
+    """
+    from scipy.stats import norm
+    u1, u2 = np.log(artefacto['umbrales_cop_kwh'])
+    lp = np.log(np.asarray(precio_pronosticado, dtype=float))
+    clase = np.select([lp <= u1, lp <= u2], [0, 1], 2)
+    a, b = norm.cdf((u1 - lp) / artefacto['sigma']), norm.cdf((u2 - lp) / artefacto['sigma'])
+    return clase, np.column_stack([a, b - a, 1 - b])

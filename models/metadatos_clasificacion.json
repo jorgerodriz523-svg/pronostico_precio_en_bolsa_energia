@@ -1,0 +1,83 @@
+{
+  "autor": "Jorge Rodríguez",
+  "modelo": "Regresión → clase (ensamble)",
+  "parametros": "",
+  "variables": [
+    "log_precio_lag1",
+    "dif_log_precio_2d",
+    "dif_log_precio_3d",
+    "dif_log_precio_7d",
+    "dif_log_precio_14d",
+    "desv_ma7",
+    "desv_ma30",
+    "volatilidad_7d",
+    "cambio_mismo_dia_sem_pasada",
+    "demanda_gwh_lag1",
+    "aportes_caudal_m3s_lag1",
+    "aportes_pct_media_hist_lag1",
+    "volumen_util_embalses_pct_lag1",
+    "gen_hidraulica_gwh_lag1",
+    "gen_termica_gwh_lag1",
+    "gen_solar_gwh_lag1",
+    "gen_eolica_gwh_lag1",
+    "disponibilidad_real_gw_lag1",
+    "capacidad_efectiva_gw_lag1",
+    "importaciones_gwh_lag1",
+    "exportaciones_gwh_lag1",
+    "log_vertimientos_lag1",
+    "aportes_pct_ma30_lag1",
+    "delta_embalse_7d_lag1",
+    "delta_termica_1d_lag1",
+    "margen_reserva_gw_lag1",
+    "precio_escasez_cop_kwh",
+    "trm_cop_usd",
+    "precio_vs_escasez_lag1",
+    "nino34_anom_lag7",
+    "lluvia_anomalia_lag5",
+    "lluvia_anomalia_ma30_lag5",
+    "dia_sin",
+    "dia_cos",
+    "mes_sin",
+    "mes_cos",
+    "festivo",
+    "fin_semana"
+  ],
+  "clases": [
+    "Bajo",
+    "Medio",
+    "Alto"
+  ],
+  "umbrales_cop_kwh": [
+    133.63,
+    241.8
+  ],
+  "entrenado_hasta": "2026-10-04",
+  "metricas_prueba_walk_forward": {
+    "Exactitud": 0.847,
+    "F1 macro": 0.827,
+    "Recall Alto": 0.926,
+    "AUC ROC": 0.955
+  },
+  "linea_base_prueba": {
+    "Exactitud": 0.827,
+    "F1 macro": 0.803,
+    "Recall Alto": 0.905
+  },
+  "matriz_confusion_prueba": [
+    [
+      118,
+      29,
+      0
+    ],
+    [
+      13,
+      124,
+      32
+    ],
+    [
+      0,
+      24,
+      302
+    ]
+  ]
+}

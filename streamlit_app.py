@@ -12,7 +12,7 @@ import pandas as pd
 import streamlit as st
 
 from src import ui
-from src.features import COLUMNAS_REQUERIDAS, HISTORIA_MINIMA, OBJETIVO, pronosticar, validar_historia
+from src.features import COLUMNAS_REQUERIDAS, HISTORIA_MINIMA, OBJETIVO, clasificar, pronosticar, validar_historia
 
 RAIZ = Path(__file__).parent
 st.set_page_config(page_title='Pronóstico del precio de bolsa', page_icon='⚡', layout='wide', initial_sidebar_state='collapsed')
@@ -26,6 +26,26 @@ def cargar_modelo():
         modelo = pickle.load(f)
     meta = json.loads((RAIZ / 'models' / 'metadatos_modelo.json').read_text(encoding='utf-8'))
     return modelo, meta
+
+
+@st.cache_resource
+def cargar_clasificador():
+    with open(RAIZ / 'models' / 'modelo_clasificacion_precio_bolsa.pkl', 'rb') as f:
+        art = pickle.load(f)
+    meta_c = json.loads((RAIZ / 'models' / 'metadatos_clasificacion.json').read_text(encoding='utf-8'))
+    return art, meta_c
+
+
+NIVELES = ['Bajo', 'Medio', 'Alto']
+TONO_NIVEL = {0: 'celeste', 1: 'violeta', 2: 'naranja'}
+
+
+def tarjeta_nivel(precio_pron, etiqueta='Nivel esperado'):
+    clase, probs = clasificar(clf, [precio_pron])
+    c, pr = int(clase[0]), probs[0][int(clase[0])]
+    txt_p = '> 99 %' if pr > 0.99 else f'{pr * 100:.0f} %'
+    return ui.kpi(etiqueta, NIVELES[c], f'probabilidad {txt_p}',
+                  'barras', TONO_NIVEL[c], ui.NARANJA_OSC if c == 2 else None)
 
 
 @st.cache_data
@@ -58,6 +78,7 @@ def html(contenido):
 
 
 modelo, meta = cargar_modelo()
+clf, meta_clf = cargar_clasificador()
 FEATURES = meta['variables']
 hist = cargar_historia()
 
@@ -127,6 +148,7 @@ with tab_reg:
                 tarjetas = [
                     ui.kpi(f'Pronóstico {dia_d:%d/%m/%Y}', ui.num(p), f'COP/kWh · {"▲" if p >= ant else "▼"} {ui.num(abs(p / ant - 1) * 100, 1)} % vs. día base',
                            'rayo', 'naranja', ui.NARANJA_OSC),
+                    tarjeta_nivel(p),
                     ui.kpi('Precio día base', ui.num(ant), f'COP/kWh · {dia_base:%d/%m/%Y}', 'pulso', 'azul'),
                     ui.kpi('Embalses', f'{ui.num(valores["volumen_util_embalses_pct"], 1)} %', 'volumen útil', 'gota', 'celeste'),
                     ui.kpi('Generación térmica', f'{ui.num(valores["gen_termica_gwh"], 1)} GWh', f'{ui.num(part, 0)} % de la generación', 'llama', 'naranja'),
@@ -168,7 +190,11 @@ with tab_reg:
                 sig = res.iloc[-1]
                 cambio = sig['precio_pronosticado_cop_kwh'] / sig['precio_dia_anterior_cop_kwh'] - 1
                 tarjetas = [ui.kpi(f'Pronóstico {res.index[-1]:%d/%m/%Y}', ui.num(sig['precio_pronosticado_cop_kwh']),
-                                   f'COP/kWh · {"▲" if cambio >= 0 else "▼"} {ui.num(abs(cambio) * 100, 1)} % vs. último día', 'rayo', 'naranja', ui.NARANJA_OSC)]
+                                   f'COP/kWh · {"▲" if cambio >= 0 else "▼"} {ui.num(abs(cambio) * 100, 1)} % vs. último día', 'rayo', 'naranja', ui.NARANJA_OSC),
+                            tarjeta_nivel(sig['precio_pronosticado_cop_kwh'], 'Nivel esperado del día siguiente')]
+                res['nivel_pronosticado'] = [NIVELES[i] for i in clasificar(clf, res['precio_pronosticado_cop_kwh'])[0]]
+                res['nivel_real'] = [NIVELES[i] if pd.notna(v) else None for i, v in
+                                     zip(clasificar(clf, res['precio_real_cop_kwh'].fillna(1))[0], res['precio_real_cop_kwh'])]
                 ev = res.dropna(subset=['precio_real_cop_kwh'])
                 if len(ev):
                     mae = (ev['precio_real_cop_kwh'] - ev['precio_pronosticado_cop_kwh']).abs().mean()
@@ -183,7 +209,8 @@ with tab_reg:
                     st.plotly_chart(ui.grafica(datos[OBJETIVO], res['precio_pronosticado_cop_kwh'], 'Precio real y pronosticado'),
                                     width='stretch', config={'displayModeBar': False})
                 tabla = res.round(2).rename(columns={'precio_pronosticado_cop_kwh': 'Pronóstico (COP/kWh)', 'precio_real_cop_kwh': 'Real (COP/kWh)',
-                                                      'precio_dia_anterior_cop_kwh': 'Día anterior (COP/kWh)'})
+                                                      'precio_dia_anterior_cop_kwh': 'Día anterior (COP/kWh)',
+                                                      'nivel_pronosticado': 'Nivel pronosticado', 'nivel_real': 'Nivel real'})
                 tabla.index = tabla.index.strftime('%d/%m/%Y')
                 st.dataframe(tabla, width='stretch')
                 st.download_button('Descargar pronósticos en Excel', a_excel(res.round(4).set_axis(res.index.date)), 'pronosticos_precio_bolsa.xlsx',
@@ -191,12 +218,29 @@ with tab_reg:
 
 # ============================================================================= CLASIFICACIÓN
 with tab_clf:
-    disponible = (RAIZ / 'models' / 'modelo_clasificacion_precio_bolsa.pkl').exists()
-    estado = 'Modelo encontrado: pendiente conectar su interfaz.' if disponible else 'Módulo en construcción: se habilitará cuando se integre el modelo de clasificación.'
-    html(f'<div class="aviso"><div class="kpi" style="box-shadow:none;padding:0"><div class="ficha" style="background:#E3EEFF">{ui.icono("barras", ui.AZUL)}</div></div>'
-         '<div><h3 style="margin:0 0 6px;padding:0">Nivel esperado del precio del día siguiente</h3>'
-         '<div style="color:#33445C;line-height:1.6">Este módulo clasificará el precio de mañana en <b>Bajo, Medio o Alto</b> para alertar sobre '
-         f'periodos de precio alto (tarea de clasificación, Santiago Vélez).</div><div style="margin-top:10px;color:#5B6B82;font-size:14px">{estado}</div></div></div>')
+    u1, u2 = clf['umbrales_cop_kwh']
+    st.markdown('### Nivel esperado del precio del día siguiente')
+    st.markdown(f'El nivel se calcula con los terciles del precio en el entrenamiento (2015–2023): **Bajo** hasta {ui.num(u1, 1)} COP/kWh, '
+                f'**Medio** hasta {ui.num(u2, 1)} y **Alto** por encima. Aparece junto a cada pronóstico en la pestaña "Pronóstico del precio".')
+    mc, bc = meta_clf['metricas_prueba_walk_forward'], meta_clf['linea_base_prueba']
+    html(ui.fila_kpis([
+        ui.kpi('F1 macro', ui.num(mc['F1 macro'], 3), f"repetir la categoría de ayer: {ui.num(bc['F1 macro'], 3)} · meta ≥ 0,70", 'diana', 'azul'),
+        ui.kpi('Recall de la clase Alto', ui.num(mc['Recall Alto'], 3), f"referencia: {ui.num(bc['Recall Alto'], 3)} · meta ≥ 0,75", 'barras', 'naranja', ui.NARANJA_OSC),
+        ui.kpi('Exactitud', f"{ui.num(mc['Exactitud'] * 100, 1)} %", f"referencia: {ui.num(bc['Exactitud'] * 100, 1)} %", 'pulso', 'violeta'),
+        ui.kpi('AUC ROC', ui.num(mc['AUC ROC'], 3), 'promedio uno contra el resto', 'rayo', 'celeste'),
+    ]))
+    import plotly.graph_objects as go
+    cm = meta_clf['matriz_confusion_prueba']
+    fig = go.Figure(go.Heatmap(z=cm, x=NIVELES, y=NIVELES, text=cm, texttemplate='%{text}', textfont=dict(size=16),
+                               colorscale=[[0, '#F3F6FB'], [1, ui.AZUL]], showscale=False,
+                               hovertemplate='Real %{y} · pronosticado %{x}: %{z} días<extra></extra>'))
+    fig.update_layout(title=dict(text='Matriz de confusión en la prueba walk-forward (2025–2026)', font=dict(family='Outfit, sans-serif', size=20, color=ui.TINTA)),
+                      xaxis_title='Nivel pronosticado', yaxis_title='Nivel real', yaxis_autorange='reversed', height=380,
+                      paper_bgcolor='#FFFFFF', plot_bgcolor='#FFFFFF', font=dict(family='Inter, sans-serif', color=ui.GRIS), margin=dict(l=10, r=10, t=60, b=10))
+    with st.container(key='tarjeta_matriz'):
+        st.plotly_chart(fig, width='stretch', config={'displayModeBar': False})
+    st.caption('Modelo seleccionado entre ocho métodos por validación cruzada temporal: convierte en clase el pronóstico del ensamble de '
+               'regresión. Ningún día Alto se clasificó como Bajo ni al revés.')
 
 # ============================================================================= DESEMPEÑO
 with tab_des:
