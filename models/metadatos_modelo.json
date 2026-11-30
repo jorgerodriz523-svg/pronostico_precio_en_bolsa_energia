@@ -1,0 +1,63 @@
+{
+  "autor": "Jorge Rodríguez",
+  "modelo": "Ensamble promedio (Voting)",
+  "parametros": "Promedio simple de: ridge, svr, xgb (cada uno con su configuración)",
+  "variables": [
+    "log_precio_lag1",
+    "dif_log_precio_2d",
+    "dif_log_precio_3d",
+    "dif_log_precio_7d",
+    "dif_log_precio_14d",
+    "desv_ma7",
+    "desv_ma30",
+    "volatilidad_7d",
+    "cambio_mismo_dia_sem_pasada",
+    "demanda_gwh_lag1",
+    "aportes_caudal_m3s_lag1",
+    "aportes_pct_media_hist_lag1",
+    "volumen_util_embalses_pct_lag1",
+    "gen_hidraulica_gwh_lag1",
+    "gen_termica_gwh_lag1",
+    "gen_solar_gwh_lag1",
+    "gen_eolica_gwh_lag1",
+    "disponibilidad_real_gw_lag1",
+    "capacidad_efectiva_gw_lag1",
+    "importaciones_gwh_lag1",
+    "exportaciones_gwh_lag1",
+    "log_vertimientos_lag1",
+    "aportes_pct_ma30_lag1",
+    "delta_embalse_7d_lag1",
+    "delta_termica_1d_lag1",
+    "margen_reserva_gw_lag1",
+    "precio_escasez_cop_kwh",
+    "trm_cop_usd",
+    "precio_vs_escasez_lag1",
+    "nino34_anom_lag7",
+    "lluvia_anomalia_lag5",
+    "lluvia_anomalia_ma30_lag5",
+    "dia_sin",
+    "dia_cos",
+    "mes_sin",
+    "mes_cos",
+    "festivo",
+    "fin_semana"
+  ],
+  "objetivo": "variación diaria de log(precio_bolsa_cop_kwh); precio_D = precio_(D-1) * exp(salida)",
+  "entrenado_hasta": "2026-10-04",
+  "metricas_validacion_2024": {
+    "MAE": 79.682,
+    "RMSE": 173.542,
+    "MAPE %": 12.259
+  },
+  "metricas_prueba_walk_forward": {
+    "MAE": 32.97,
+    "RMSE": 49.132,
+    "MAPE %": 11.043
+  },
+  "linea_base_prueba": {
+    "MAE": 37.774,
+    "RMSE": 56.78,
+    "MSE": 3224.001,
+    "MAPE %": 12.46
+  }
+}
